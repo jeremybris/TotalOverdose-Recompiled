@@ -129,7 +129,7 @@
       "id": "display_mode",
       "label": "Display mode",
       "group": "Display",
-      "help": "Borderless always fills the desktop. Fullscreen and Windowed use Resolution.",
+      "help": "Borderless always fills the desktop.",
       "choices": [
         {
           "label": "Borderless",
@@ -158,7 +158,7 @@
       "id": "resolution",
       "label": "Resolution",
       "group": "Display",
-      "help": "The size of the window or of the full screen mode. Pick one your screen can show.",
+      "help": "The size of the window or of the full screen mode. In Borderless, how sharp the picture is.",
       "choices": [
         {
           "label": "Desktop",

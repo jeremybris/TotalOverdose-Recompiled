@@ -753,6 +753,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 CloseWindowWith(hwnd, false);  // failed or stopped; ready stays up for the player's pick
                 return 0;
             }
+            if (ByLauncher()) {  // Play was pressed already
+                CloseWindowWith(hwnd, true);
+                return 0;
+            }
             g_compiler_bytes = CompilerBytes();
             FlashWindow(hwnd, TRUE);
             return 0;

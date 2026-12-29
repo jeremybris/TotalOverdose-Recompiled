@@ -40,7 +40,7 @@ The downloads carry a `recomplauncher.json`, so [RecompLauncher](https://recompl
 
 ## Settings
 
-The port's settings are in the game: **OPTIONS > RECOMP** in the main menu, or Back, A, **OPTIONS > RECOMP** in a mission. F10 (Back + Start on a controller) opens the same settings anywhere; there the monitor, display mode, resolution and renderer wait for Apply. The settings are kept in `settings.toml`.
+The port's settings are in the game: **OPTIONS > RECOMP** in the main menu, or Back, A, **OPTIONS > RECOMP** in a mission. F10 (Back + Start on a controller) opens the same settings anywhere; there the monitor, display mode, resolution and renderer wait for Apply. The settings are kept in `settings.toml`, the saves in `hdd` and the log in `logs`: beside the program, unless the AppImage or RecompLauncher keeps them elsewhere (see [Install](#install)).
 
 - **Display:** display mode, resolution, the game's own 16:9 widescreen mode, V-Sync, HDR output, colour blind modes, and a frame rate limit from 30 to 144 (60 by default; the game's speed stays the same)
 - **Graphics:** Direct3D 12, Direct3D 11 or Vulkan (Linux: Vulkan), render resolution, MSAA, anisotropic filtering

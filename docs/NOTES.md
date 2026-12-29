@@ -81,6 +81,7 @@ Changes to the SDK made for this game, marked "local change (Total Overdose port
 
 - `xdk/dsound.cpp`: `IDirectSoundBuffer_SetNotificationPositions`, which the streamed music waits on.
 - `xdk/d3d8.cpp`: immediate mode vertices that are already on the screen (`D3DFVF_XYZRHW`).
+- `app/main.cpp` (`ByLauncher`), `app/game_code.cpp`, `app/game_code_linux.cpp`, `app/game_files.cpp`, `cpu/dispatch.cpp`: under RecompLauncher (`RECOMPLAUNCHER=1`) a finished build starts the game without a press, a missing copy ends with exit code 2 and no box, and `missed.txt` goes into the data folder.
 - `gpu/render_thread.cpp`: `Idle`, which waits for the render thread only.
 - `app/game_files.cpp`: a lone `default.xbe` beside a disc image does not count as the extracted game.
 - `app/panel.h`, `app/panel.cpp`: `RestoreSettings` and `MenuRow::fixed`, for the RECOMP page in the game's menu.

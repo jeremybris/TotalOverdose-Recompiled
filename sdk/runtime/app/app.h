@@ -90,6 +90,7 @@ std::filesystem::path DataDir();
 #ifndef _WIN32
 std::filesystem::path AppImage();        // the AppImage file this runs from, empty when it is a plain folder
 #endif
+bool ByLauncher();                       // started by RecompLauncher (RECOMPLAUNCHER=1): no question it cannot answer
 bool Launched();                         // DataDir is a launcher's or an AppImage's, not the exe's folder
 std::filesystem::path BuildDir();        // <exe>.dll and its stamp: build in a launcher's data folder, else beside the exe
 std::filesystem::path ShaderCacheDir();  // cache\shaders in a launcher's data folder, else shadercache beside the exe

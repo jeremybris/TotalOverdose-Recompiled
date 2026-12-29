@@ -163,6 +163,8 @@ bool FindGame(GameFiles& game) {
                                : "wrong-input game It is a different release of the game than this port was made for.");
         return false;
     }
+    // the launcher has its own message for the exit code this ends in, and its own place to pick the copy
+    if (other_name.empty() && ByLauncher() && !given.empty()) return false;
     if (other_name.empty()) {
 #ifdef _WIN32
         MessageBoxW(nullptr, kGame.missing, kGame.short_title, MB_ICONERROR);

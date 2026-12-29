@@ -434,6 +434,14 @@ std::wstring Wide(const std::string& utf8) {
 }
 #endif
 
+bool ByLauncher() {
+    static const bool by = [] {
+        const char* p = std::getenv("RECOMPLAUNCHER");
+        return p && !std::strcmp(p, "1");
+    }();
+    return by;
+}
+
 bool Launched() { return DataDir() != ExeDir(); }
 
 std::filesystem::path BuildDir() {
@@ -658,6 +666,8 @@ int MixDropped(const std::filesystem::path& capture, const app::GameFiles& game)
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
+    // a setup step has nobody to close Windows' own error boxes; the compilers it starts inherit this
+    if (app::HasArgument(L"--prepare")) SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     SetUnhandledExceptionFilter(app::WriteCrashDump);
     std::signal(SIGABRT, [](int) { app::WriteCrashDump(nullptr); });
     timeBeginPeriod(1);

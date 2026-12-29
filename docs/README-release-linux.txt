@@ -69,4 +69,4 @@ The libraries built into the program are listed in compiler/THIRD_PARTY.txt. Whe
 folder holds Clang and LLD, they are from the LLVM project (compiler/llvm/LLVM-LICENSE.txt), and the
 notices of the libraries they need are in compiler/llvm/licenses.
 libdxcompiler.so is Microsoft's DirectX Shader Compiler. The AppImage starts with the AppImage project's
-runtime (MIT): https://github.com/AppImage/type2-runtime The game belongs to its owners.
+runtime, whose licences are listed there: https://github.com/AppImage/type2-runtime The game belongs to its owners.

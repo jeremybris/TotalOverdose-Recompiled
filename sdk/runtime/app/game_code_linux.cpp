@@ -821,6 +821,10 @@ bool BuildWithWindow(std::vector<Target>& targets) {
     while (open) {
         bool ready = g_progress.stage == Stage::Ready;
         if (result == 0) break;  // failed or stopped; ready stays up for the player's pick
+        if (ready && ByLauncher()) {  // Play was pressed already
+            leave(true);
+            break;
+        }
         if (ready && !announced) {
             announced = true;
             g_compiler_bytes = CompilerBytes();
