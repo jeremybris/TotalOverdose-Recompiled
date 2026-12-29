@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Total Overdose
+Comment=Unofficial native port of the Xbox game; needs your own copy
+Exec=TotalOverdose
+Icon=total-overdose
+Categories=Game;
+Terminal=false

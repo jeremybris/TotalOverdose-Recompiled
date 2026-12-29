@@ -9,6 +9,10 @@ Not affiliated with or endorsed by the game's owners or Microsoft.
 
 HOW TO START
 
+The AppImage: make it executable, put your disc image (.iso) into a folder named "assets" beside it,
+and start it. A disc image somewhere else:  ./TotalOverdose-*.AppImage --game "/path/Total Overdose.iso"
+
+The archive (.tar.xz):
 1. Extract the whole archive into a folder you can write to:  tar -xf TotalOverdose-*-Linux-x64.tar.xz
 2. Copy your disc image (.iso) into the "assets" folder.
 3. Start TotalOverdose (from a terminal: ./TotalOverdose).
@@ -39,10 +43,12 @@ The keyboard controls are listed on the project's page.
 
 WHERE THINGS ARE
 
+Beside the program; for the AppImage in ~/.local/share/TotalOverdose (or $XDG_DATA_HOME/TotalOverdose):
+
   hdd/ .................. your save games, the same files as the Windows build's
   settings.toml ......... your settings
   logs/ ................. the log of the last run
-  TotalOverdose.so ...... the game's code, translated on your PC at the first start
+  TotalOverdose.so ...... the game's code, translated on your PC at the first start; the AppImage's is in build/
 
 Keep TotalOverdose, libdxcompiler.so and the compiler and assets folders together.
 
@@ -62,4 +68,5 @@ Built on Xbox XBE Recomp by TGP482: https://github.com/TGP482/XboxXBE-Recomp (co
 The libraries built into the program are listed in compiler/THIRD_PARTY.txt. When the compiler
 folder holds Clang and LLD, they are from the LLVM project (compiler/llvm/LLVM-LICENSE.txt), and the
 notices of the libraries they need are in compiler/llvm/licenses.
-libdxcompiler.so is Microsoft's DirectX Shader Compiler. The game belongs to its owners.
+libdxcompiler.so is Microsoft's DirectX Shader Compiler. The AppImage starts with the AppImage project's
+runtime (MIT): https://github.com/AppImage/type2-runtime The game belongs to its owners.
