@@ -1,0 +1,232 @@
+// controllers through SDL: Xbox, PlayStation and Switch pads read into the console controller's report
+#include "core/input.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <iterator>
+#include <mutex>
+#include <utility>
+#include <vector>
+
+#include <SDL3/SDL.h>
+
+#include "app/app.h"
+#include "core/log.h"
+
+namespace input {
+
+namespace {
+
+// a controller takes the lowest free slot when it is plugged in and keeps it until it is unplugged
+std::mutex g_lock;
+bool g_sdl = false;
+bool g_leaving = false;  // the program ends: no motor starts any more
+SDL_Gamepad* g_pads[4] = {};
+thread_local uint16_t t_polled = 0;
+
+void AddPad(SDL_JoystickID id) {
+    for (SDL_Gamepad* pad : g_pads)
+        if (pad && SDL_GetGamepadID(pad) == id) return;
+    SDL_Gamepad** slot = std::find(std::begin(g_pads), std::end(g_pads), nullptr);
+    if (slot == std::end(g_pads)) return;
+    *slot = SDL_OpenGamepad(id);
+    const char* name = *slot ? SDL_GetGamepadName(*slot) : SDL_GetError();
+    const bool motors = *slot && SDL_GetBooleanProperty(SDL_GetGamepadProperties(*slot), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
+    LOGR("input: controller %d %s: %s%s", int(slot - g_pads) + 1, *slot ? "plugged in" : "failed to open", name ? name : "",
+         *slot && !motors ? " (reports no vibration motors)" : "");
+}
+
+void RemovePad(SDL_JoystickID id) {
+    for (int i = 0; i < 4; i++) {
+        if (!g_pads[i] || SDL_GetGamepadID(g_pads[i]) != id) continue;
+        SDL_CloseGamepad(g_pads[i]);
+        g_pads[i] = nullptr;
+        LOGI("input: controller %d unplugged", i + 1);
+    }
+}
+
+// the settings say which slot is on a port
+SDL_Gamepad* PadOn(int port) {
+    int slot = port >= 0 && port < app::Settings::kPorts ? app::Get().players[port].pad : -1;
+    return slot >= 0 ? g_pads[slot] : nullptr;
+}
+
+#ifdef _WIN32
+// once a millisecond at most, however many ports and threads read
+void UpdatePads() {
+    static uint64_t last = 0;
+    uint64_t now = SDL_GetTicks();
+    if (!g_sdl || now == last) return;
+    last = now;
+    SDL_PumpEvents();
+    SDL_Event e;
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) == 1) {
+        if (e.type == SDL_EVENT_GAMEPAD_ADDED) AddPad(e.gdevice.which);
+        else if (e.type == SDL_EVENT_GAMEPAD_REMOVED) RemovePad(e.gdevice.which);
+    }
+}
+#else
+// Linux: SDL has the window too, and its events are the main thread's alone to pump and to take (app/window_linux.cpp),
+// which is also what keeps the controllers' state fresh. Here the list of controllers is only compared with the open
+// ones, a few times a second, under SDL's joystick lock; nothing is pumped and no event is taken.
+void UpdatePads() {
+    static uint64_t next = 0;
+    uint64_t now = SDL_GetTicks();
+    if (!g_sdl || now < next) return;
+    next = now + 250;
+    SDL_LockJoysticks();
+    for (int i = 0; i < 4; i++) {
+        if (!g_pads[i] || SDL_GamepadConnected(g_pads[i])) continue;
+        SDL_CloseGamepad(g_pads[i]);
+        g_pads[i] = nullptr;
+        LOGI("input: controller %d unplugged", i + 1);
+    }
+    // one that failed to open is not tried, and logged, again until it has been unplugged
+    static std::vector<SDL_JoystickID> failed;
+    std::vector<SDL_JoystickID> still;
+    int count = 0;
+    if (SDL_JoystickID* ids = SDL_GetGamepads(&count)) {
+        for (int i = 0; i < count; i++) {
+            bool before = std::find(failed.begin(), failed.end(), ids[i]) != failed.end();
+            if (!before) AddPad(ids[i]);
+            bool open = std::any_of(std::begin(g_pads), std::end(g_pads),
+                                    [&](SDL_Gamepad* pad) { return pad && SDL_GetGamepadID(pad) == ids[i]; });
+            bool full = std::find(std::begin(g_pads), std::end(g_pads), nullptr) == std::end(g_pads);
+            if (before || (!open && !full)) still.push_back(ids[i]);
+        }
+        SDL_free(ids);
+    }
+    failed = std::move(still);
+    SDL_UnlockJoysticks();
+}
+#endif
+
+// a controller's state as the console's report
+void Read(SDL_Gamepad* pad, Pad& p) {
+    p.connected = true;
+    constexpr SDL_GamepadButton kButtons[] = {
+        SDL_GAMEPAD_BUTTON_DPAD_UP,   SDL_GAMEPAD_BUTTON_DPAD_DOWN,  SDL_GAMEPAD_BUTTON_DPAD_LEFT,
+        SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_START,     SDL_GAMEPAD_BUTTON_BACK,
+        SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK};
+    for (int i = 0; i < 8; i++) p.buttons |= uint16_t(SDL_GetGamepadButton(pad, kButtons[i]) << i);
+    // A B X Y black white
+    constexpr SDL_GamepadButton kAnalog[] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST,
+                                             SDL_GAMEPAD_BUTTON_WEST,  SDL_GAMEPAD_BUTTON_NORTH,
+                                             SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER};
+    for (int i = 0; i < 6; i++) p.analog[i] = SDL_GetGamepadButton(pad, kAnalog[i]) ? 0xFF : 0;
+    auto axis = [&](SDL_GamepadAxis a) { return int(SDL_GetGamepadAxis(pad, a)); };
+    // 0 to 32767 into 0 to 255
+    p.analog[6] = uint8_t(std::max(axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), 0) >> 7);
+    p.analog[7] = uint8_t(std::max(axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER), 0) >> 7);
+    // SDL's sticks have y down
+    // not plain negation: -32768 has no positive
+    p.lx = int16_t(axis(SDL_GAMEPAD_AXIS_LEFTX));
+    p.ly = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_LEFTY));
+    p.rx = int16_t(axis(SDL_GAMEPAD_AXIS_RIGHTX));
+    p.ry = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_RIGHTY));
+}
+
+}  // namespace
+
+void Init() {
+    if (g_sdl) return;  // started already for the game code window
+    // WGI reads the triggers apart and HIDAPI takes PlayStation and Switch pads. Reads come from the guest's threads,
+    // so SDL's own thread takes the device notices. (Windows' hints: Linux has none of these drivers, and its main
+    // thread's event loop takes the notices.)
+    SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
+    SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
+    SDL_SetHint(SDL_HINT_JOYSTICK_DIRECTINPUT, "0");
+    if (!SDL_Init(SDL_INIT_GAMEPAD)) {
+        LOGE("input: SDL failed to start, no controllers: %s", SDL_GetError());
+        return;
+    }
+    int v = SDL_GetVersion();
+    LOGI("input: SDL %d.%d.%d", SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v), SDL_VERSIONNUM_MICRO(v));
+    std::lock_guard lock(g_lock);
+    g_sdl = true;
+    int count = 0;
+    if (SDL_JoystickID* ids = SDL_GetGamepads(&count)) {
+        for (int i = 0; i < count; i++) AddPad(ids[i]);
+        SDL_free(ids);
+    }
+}
+
+Pad Poll(int port) {
+    Pad p;
+    {
+        std::lock_guard lock(g_lock);
+        UpdatePads();
+        if (SDL_Gamepad* pad = PadOn(port)) Read(pad, p);
+    }
+    t_polled = p.buttons;
+    // the keyboard and mouse stand in for a controller on their port, so the title never sees it unplugged
+    if (app::kGame.keyboard && port == app::KeyboardPort()) p.connected = true;
+    if (app::kGame.pad) app::kGame.pad(port, p);
+    return p;
+}
+
+uint16_t PolledButtons() { return t_polled; }
+
+bool AnyController() { return SDL_HasGamepad(); }
+
+bool PadConnected(int slot) {
+    std::lock_guard lock(g_lock);
+    UpdatePads();
+    return slot >= 0 && slot < 4 && g_pads[slot];
+}
+
+// the dpad's up or down while the left stick is pushed that way
+static uint16_t StickUpOrDown(SDL_Gamepad* pad) {
+    constexpr int kFar = 0x4000;  // half way out
+    int x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
+    int y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);  // y down
+    if (std::abs(y) < kFar || std::abs(x) > std::abs(y)) return 0;
+    return y < 0 ? 0x0001 : 0x0002;
+}
+
+uint16_t HeldOnAnyController() {
+    constexpr std::pair<SDL_GamepadButton, uint16_t> kButtons[] = {
+        {SDL_GAMEPAD_BUTTON_DPAD_UP, 0x0001},   {SDL_GAMEPAD_BUTTON_DPAD_DOWN, 0x0002},
+        {SDL_GAMEPAD_BUTTON_DPAD_LEFT, 0x0004}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 0x0008},
+        {SDL_GAMEPAD_BUTTON_START, 0x0010},     {SDL_GAMEPAD_BUTTON_BACK, 0x0020},
+        {SDL_GAMEPAD_BUTTON_LEFT_STICK, 0x0040}, {SDL_GAMEPAD_BUTTON_RIGHT_STICK, 0x0080},
+        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 0x0100}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, 0x0200},
+        {SDL_GAMEPAD_BUTTON_SOUTH, 0x1000}, {SDL_GAMEPAD_BUTTON_EAST, 0x2000},
+        {SDL_GAMEPAD_BUTTON_WEST, 0x4000},  {SDL_GAMEPAD_BUTTON_NORTH, 0x8000}};
+    std::lock_guard lock(g_lock);
+    UpdatePads();
+    uint16_t held = 0;
+    for (SDL_Gamepad* pad : g_pads) {
+        if (!pad) continue;
+        held |= StickUpOrDown(pad);
+        for (auto [button, mask] : kButtons)
+            if (SDL_GetGamepadButton(pad, button)) held |= mask;
+    }
+    return held;
+}
+
+// the motors run until set again
+void Rumble(int port, uint16_t left, uint16_t right) {
+    if (app::kGame.rumble) app::kGame.rumble(port, left, right);
+    std::lock_guard lock(g_lock);
+    if (g_leaving && (left | right)) return;
+    SDL_Gamepad* pad = PadOn(port);
+    if (!pad || SDL_RumbleGamepad(pad, left, right, 0) || !(left | right)) return;
+    static bool told = false;
+    if (!told) LOGW("input: %s does not take vibration: %s", SDL_GetGamepadName(pad), SDL_GetError());
+    told = true;
+}
+
+void StopMotors(bool leaving) {
+    {
+        std::lock_guard lock(g_lock);
+        g_leaving = g_leaving || leaving;
+    }
+    for (int port = 0; port < app::Settings::kPorts; port++) Rumble(port, 0, 0);
+    if (leaving && g_sdl) SDL_Delay(30);  // SDL sends to some controllers from a thread of its own
+}
+
+}  // namespace input
