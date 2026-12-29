@@ -22,21 +22,31 @@
       "check": {
         "xdvdfs": "default.xbe",
         "file": "default.xbe"
-      }
+      },
+      "dumps": [
+        {
+          "name": "USA, Europe (En,Fr,De,Es,It)",
+          "size": 7825162240,
+          "crc32": "2ebc7ff7"
+        }
+      ]
     }
   ],
   "start": {
     "program": [
       "TotalOverdose.exe",
+      "TotalOverdose.AppImage",
       "TotalOverdose"
     ],
     "args": [
       "--game={input:game}"
-    ]
+    ],
+    "opens": "game"
   },
   "prepare": {
     "program": [
       "TotalOverdose.exe",
+      "TotalOverdose.AppImage",
       "TotalOverdose"
     ],
     "args": [
